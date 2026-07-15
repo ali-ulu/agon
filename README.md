@@ -17,6 +17,25 @@ The app can run in two modes:
 - **Local fallback mode**: works immediately in the browser for demos, using local seed data and localStorage.
 - **Vercel/Supabase mode**: API routes persist rows to Supabase when server environment variables and `supabase/schema.sql` are configured.
 
+---
+
+## ⚠️ Security: Protect `.env` Secrets
+
+**Important:** Do not commit `.env` files with real secrets. Never put these in:
+- `.env` (use `.env.example` template only)
+- `vercel.json`
+- Source files, screenshots, tickets, or chat messages
+- Release archives or generated outputs
+
+**If secrets were accidentally shared, rotate them immediately:**
+- Supabase Service Role Key (dashboard → Settings → API)
+- Database password (dashboard → Settings → Database)
+- All API tokens (regenerate and update Vercel env vars)
+
+See similar incident response in MIRAGE project: `SECURITY_INCIDENT_RESPONSE_20260715.md`
+
+---
+
 ## Local development
 
 ```bash
@@ -43,7 +62,7 @@ VITE_ENABLE_LOCAL_FALLBACK=false
 
 Then run `supabase/schema.sql` in Supabase SQL editor.
 
-Do not put real secrets in `vercel.json`, `.env.example`, source files, screenshots, tickets, or chat messages.
+**Do not put real secrets in `vercel.json`, `.env.example`, source files, screenshots, tickets, or chat messages.**
 
 ## Optional hardening variables
 
@@ -55,7 +74,7 @@ VITE_ENABLE_EVENT_SIMULATION=false
 AGON_USE_LOCAL_DATA=false
 ```
 
-`AGON_API_TOKEN` is useful for private demos, but a public static SPA cannot keep a `VITE_*` token secret. For real production auth, put the dashboard behind proper identity/session auth rather than relying on browser-exposed tokens.
+`AGON_API_TOKEN` is useful for private demos, but a public static SPA cannot keep a `VITE_*` token secret. For real production auth, put the dashboard behind proper identity/session auth rather than embedding tokens in the frontend.
 
 ## API routes
 
@@ -100,8 +119,8 @@ Expected result: lint passes, build passes, audit reports 0 vulnerabilities, and
 
 ## Security note
 
-The original package contained a Supabase service role key in `vercel.json`. Treat that key as compromised if the ZIP, repo, or generated output was shared. Rotate the Supabase service role key before deploying this project.
+**Do not embed secrets in the frontend or version control.** Use Vercel environment variables for all sensitive configuration. If Supabase service role key, database password, or API tokens were exposed in any build artifact, release archive, or screenshot, rotate them immediately. Test that the old credentials no longer work before considering the rotation complete.
 
 ## Honest status
 
-This package is positioned as an MVP: a narrow, testable governance loop that can be demonstrated, piloted, and extended. It is intentionally scoped around verdict generation and audit receipts rather than trying to replace an entire SOC/SIEM stack on day one. See `MVP_REPORT.md` for pilot scope and next build steps.
+This package is positioned as an MVP: a narrow, testable governance loop that can be demonstrated, piloted, and extended. It is intentionally scoped around verdict generation and audit receipts rather than full agent control or multi-tenant enterprise platform features. See `MVP_REPORT.md` for limitations and next expansion items.
