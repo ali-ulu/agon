@@ -1,0 +1,294 @@
+import { getSupabaseClientIfConfigured } from '../db-client.js';
+import { adrs, ai_tasks, attacker_locations, security_events, system_metrics, threats } from './sample-data.js';
+import { buildAuditHash, withPolicyReceipt } from './policy-engine.js';
+
+const POLICY_VERSION = 'agon-mvp-policy-v1';
+
+const seed = {
+  adrs: [...adrs],
+  ai_tasks: [...ai_tasks],
+  attacker_locations: [...attacker_locations],
+  security_events: [...security_events],
+  system_metrics: [...system_metrics],
+  threats: [...threats],
+  approval_queue: security_events
+    .filter((event) => event.verdict === 'REVIEW')
+    .map((event, index) => ({
+      id: index + 1,
+      security_event_id: event.id,
+      verdict: 'REVIEW',
+      status: 'PENDING',
+      operator_note: null,
+      resolved_at: null,
+      created_at: event.timestamp,
+    })),
+};
+
+const orderBy = {
+  adrs: { column: 'id', ascending: true },
+  ai_tasks: { column: 'id', ascending: true },
+  attacker_locations: { column: 'attacks', ascending: false },
+  security_events: { column: 'id', ascending: false },
+  system_metrics: { column: 'id', ascending: true },
+  threats: { column: 'id', ascending: true },
+  approval_queue: { column: 'created_at', ascending: false },
+};
+
+function shouldUseLocalData() {
+  return process.env.AGON_USE_LOCAL_DATA === 'true' || !getSupabaseClientIfConfigured();
+}
+
+function sortRows(table, rows) {
+  const config = orderBy[table] || { column: 'id', ascending: true };
+  const sorted = [...rows].sort((a, b) => {
+    const av = a[config.column];
+    const bv = b[config.column];
+    if (typeof av === 'number' && typeof bv === 'number') return av - bv;
+    return String(av ?? '').localeCompare(String(bv ?? ''));
+  });
+  return config.ascending ? sorted : sorted.reverse();
+}
+
+function nextId(table) {
+  return (seed[table] || []).reduce((max, row) => Math.max(max, Number(row.id) || 0), 0) + 1;
+}
+
+function normalizePolicyVersion(receipt, previousHash) {
+  const event = {
+    ...receipt,
+    policy_version: POLICY_VERSION,
+    previous_hash: previousHash || 'GENESIS',
+  };
+  return {
+    ...event,
+    audit_hash: buildAuditHash(event, previousHash || 'GENESIS'),
+  };
+}
+
+function buildReceipt(input, previousHash) {
+  return normalizePolicyVersion(withPolicyReceipt(input, previousHash), previousHash);
+}
+
+async function getLatestAuditHash(supabase) {
+  if (!shouldUseLocalData() && supabase) {
+    const { data, error } = await supabase
+      .from('security_events')
+      .select('audit_hash')
+      .order('id', { ascending: false })
+      .limit(1);
+    if (error) throw error;
+    return data?.[0]?.audit_hash || 'GENESIS';
+  }
+
+  const rows = sortRows('security_events', seed.security_events);
+  return rows[0]?.audit_hash || 'GENESIS';
+}
+
+function formatApprovalQueueRows(rows) {
+  return rows.map((row) => {
+    const event = seed.security_events.find((item) => Number(item.id) === Number(row.security_event_id));
+    return {
+      id: row.id,
+      security_event_id: row.security_event_id,
+      verdict: row.verdict,
+      status: row.status,
+      operator_note: row.operator_note ?? undefined,
+      resolved_at: row.resolved_at ?? undefined,
+      created_at: row.created_at,
+      event_type: event?.event_type,
+      severity: event?.severity,
+      risk_score: event?.risk_score,
+      ip: event?.ip,
+      message: event?.message,
+      source: event?.source,
+    };
+  });
+}
+
+async function enqueueReviewIfNeeded(event, supabase) {
+  if (event.verdict !== 'REVIEW') return;
+
+  const queueRow = {
+    security_event_id: event.id,
+    verdict: 'REVIEW',
+    status: 'PENDING',
+  };
+
+  if (!shouldUseLocalData() && supabase) {
+    const { error } = await supabase.from('approval_queue').insert(queueRow);
+    if (error) throw error;
+    return;
+  }
+
+  seed.approval_queue.unshift({
+    id: nextId('approval_queue'),
+    ...queueRow,
+    operator_note: null,
+    resolved_at: null,
+    created_at: event.timestamp || new Date().toISOString(),
+  });
+}
+
+export async function listRows(table, limit) {
+  const supabase = getSupabaseClientIfConfigured();
+
+  if (!shouldUseLocalData() && supabase) {
+    const config = orderBy[table] || { column: 'id', ascending: true };
+    let query = supabase.from(table).select('*').order(config.column, { ascending: config.ascending });
+    if (limit) query = query.limit(limit);
+    const { data, error } = await query;
+    if (error) throw error;
+    return data;
+  }
+
+  const rows = sortRows(table, seed[table] || []);
+  return typeof limit === 'number' ? rows.slice(0, limit) : rows;
+}
+
+export async function insertSecurityEvent(input) {
+  const supabase = getSupabaseClientIfConfigured();
+  const previousHash = await getLatestAuditHash(supabase);
+  const receipt = buildReceipt(input, previousHash);
+  const next = {
+    id: nextId('security_events'),
+    ...receipt,
+  };
+
+  if (!shouldUseLocalData() && supabase) {
+    const { data, error } = await supabase
+      .from('security_events')
+      .insert(receipt)
+      .select()
+      .single();
+    if (error) throw error;
+    await enqueueReviewIfNeeded(data, supabase);
+    return data;
+  }
+
+  seed.security_events.unshift(next);
+  await enqueueReviewIfNeeded(next, null);
+  seed.system_metrics = seed.system_metrics.map((metric) => {
+    if (metric.metric_name === 'events evaluated') return { ...metric, value: Number(metric.value) + 1, trend: 'UP' };
+    if (metric.metric_name === 'block verdicts' && next.verdict === 'BLOCK') return { ...metric, value: Number(metric.value) + 1, status: 'WARNING', trend: 'UP' };
+    if (metric.metric_name === 'review queue' && next.verdict === 'REVIEW') return { ...metric, value: Number(metric.value) + 1, status: 'WARNING', trend: 'UP' };
+    return metric;
+  });
+
+  return next;
+}
+
+export async function insertSecurityEvents(inputs) {
+  const created = [];
+  for (const input of inputs) {
+    created.push(await insertSecurityEvent(input));
+  }
+  return created;
+}
+
+export async function listApprovalQueue(status) {
+  const supabase = getSupabaseClientIfConfigured();
+
+  if (!shouldUseLocalData() && supabase) {
+    let query = supabase
+      .from('approval_queue')
+      .select(`
+        id, security_event_id, verdict, status, operator_note, resolved_at, created_at,
+        security_events (event_type, severity, risk_score, ip, message, source)
+      `)
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    if (status) query = query.eq('status', status);
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    return (data || []).map((row) => ({
+      id: row.id,
+      security_event_id: row.security_event_id,
+      verdict: row.verdict,
+      status: row.status,
+      operator_note: row.operator_note ?? undefined,
+      resolved_at: row.resolved_at ?? undefined,
+      created_at: row.created_at,
+      event_type: row.security_events?.event_type,
+      severity: row.security_events?.severity,
+      risk_score: row.security_events?.risk_score,
+      ip: row.security_events?.ip,
+      message: row.security_events?.message,
+      source: row.security_events?.source,
+    }));
+  }
+
+  const rows = status ? seed.approval_queue.filter((item) => item.status === status) : seed.approval_queue;
+  return formatApprovalQueueRows(sortRows('approval_queue', rows).slice(0, 50));
+}
+
+export async function resolveApprovalQueueItem(id, action, operatorNote) {
+  const status = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+  const resolved_at = new Date().toISOString();
+  const supabase = getSupabaseClientIfConfigured();
+
+  if (!shouldUseLocalData() && supabase) {
+    const { data, error } = await supabase
+      .from('approval_queue')
+      .update({
+        status,
+        resolved_at,
+        ...(operatorNote ? { operator_note: operatorNote } : {}),
+      })
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
+  const index = seed.approval_queue.findIndex((item) => Number(item.id) === Number(id));
+  if (index < 0) return null;
+  seed.approval_queue[index] = {
+    ...seed.approval_queue[index],
+    status,
+    resolved_at,
+    ...(operatorNote ? { operator_note: operatorNote } : {}),
+  };
+  return formatApprovalQueueRows([seed.approval_queue[index]])[0];
+}
+
+export async function exportSecurityEvents({ format, limit, verdict, since }) {
+  const supabase = getSupabaseClientIfConfigured();
+  const columns = 'id,timestamp,severity,event_type,source,ip,verdict,risk_score,action,policy_version,previous_hash,audit_hash';
+
+  if (!shouldUseLocalData() && supabase) {
+    let query = supabase
+      .from('security_events')
+      .select(columns)
+      .order('timestamp', { ascending: false })
+      .limit(limit);
+
+    if (verdict) query = query.eq('verdict', verdict);
+    if (since) query = query.gte('timestamp', since);
+
+    const { data, error } = await query;
+    if (error) throw error;
+    return data || [];
+  }
+
+  let rows = [...seed.security_events];
+  if (verdict) rows = rows.filter((row) => row.verdict === verdict);
+  if (since) rows = rows.filter((row) => new Date(row.timestamp).getTime() >= new Date(since).getTime());
+  return sortRows('security_events', rows).slice(0, limit).map((row) => ({
+    id: row.id,
+    timestamp: row.timestamp,
+    severity: row.severity,
+    event_type: row.event_type,
+    source: row.source,
+    ip: row.ip,
+    verdict: row.verdict,
+    risk_score: row.risk_score,
+    action: row.action,
+    policy_version: row.policy_version,
+    previous_hash: row.previous_hash,
+    audit_hash: row.audit_hash,
+  }));
+}
