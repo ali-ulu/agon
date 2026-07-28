@@ -6,6 +6,7 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
+      if (!requireApiTokenIfConfigured(req, res)) return;
       const status = typeof req.query?.status === 'string' ? req.query.status : undefined;
       return res.status(200).json(await listApprovalQueue(status));
     }

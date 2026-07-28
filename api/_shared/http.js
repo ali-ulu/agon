@@ -27,8 +27,19 @@ const RATE_LIMIT_WINDOW_MS = Number(process.env.AGON_RATE_LIMIT_WINDOW_MS || 60_
 const RATE_LIMIT_MAX = Number(process.env.AGON_RATE_LIMIT_MAX || 60);
 const rateLimitBuckets = new Map();
 
+function getClientIp(req) {
+  // The platform proxy (e.g. Vercel's edge) appends the real client IP as the
+  // last entry; earlier entries can be forged by the client via a spoofed header.
+  const forwardedFor = getRequestHeader(req, 'x-forwarded-for');
+  if (forwardedFor) {
+    const parts = forwardedFor.split(',').map((part) => part.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1];
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
+
 export function checkRateLimit(req, res) {
-  const key = getRequestHeader(req, 'x-forwarded-for')?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'unknown';
+  const key = getClientIp(req);
   const now = Date.now();
   const bucket = rateLimitBuckets.get(key) || { count: 0, resetAt: now + RATE_LIMIT_WINDOW_MS };
   if (now > bucket.resetAt) {
@@ -159,12 +170,19 @@ export function requireIngestToken(req, res) {
   return true;
 }
 
+const MAX_BODY_BYTES = Number(process.env.AGON_MAX_BODY_BYTES || 256 * 1024);
+
 export async function readJsonBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   if (typeof req.body === 'string' && req.body.trim()) return JSON.parse(req.body);
 
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > MAX_BODY_BYTES) throw new Error('Request body too large');
+    chunks.push(chunk);
+  }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   return raw ? JSON.parse(raw) : {};
 }
@@ -183,6 +201,10 @@ export function sendApiError(res, err) {
 
   if (message.startsWith('Missing required environment variable')) {
     return jsonError(res, 500, message);
+  }
+
+  if (message === 'Request body too large') {
+    return jsonError(res, 413, message);
   }
 
   return jsonError(res, 500, 'Internal server error');

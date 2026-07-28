@@ -1,4 +1,4 @@
-import { prepareApi, sendApiError } from './_shared/http.js';
+import { prepareApi, requireApiTokenIfConfigured, sendApiError } from './_shared/http.js';
 import { exportSecurityEvents } from './_shared/store.js';
 
 const CSV_HEADERS = [
@@ -17,7 +17,9 @@ const CSV_HEADERS = [
 ];
 
 function csvEscape(value) {
-  const raw = String(value ?? '');
+  let raw = String(value ?? '');
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) by prefixing with a single quote.
+  if (/^[=+\-@\t\r]/.test(raw)) raw = `'${raw}`;
   if (/[",\n\r]/.test(raw)) return `"${raw.replaceAll('"', '""')}"`;
   return raw;
 }
@@ -32,6 +34,7 @@ function toCSV(rows) {
 
 export default async function handler(req, res) {
   if (!prepareApi(req, res, ['GET'])) return;
+  if (!requireApiTokenIfConfigured(req, res)) return;
 
   try {
     const format = req.query?.format === 'csv' ? 'csv' : 'json';
