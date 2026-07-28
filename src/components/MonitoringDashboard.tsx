@@ -100,7 +100,7 @@ export default function MonitoringDashboard() {
               LIVE OPERATIONS
             </h2>
             <p className="mt-3 font-grotesk text-sm sm:text-base max-w-xl text-white/60">
-              Real-time telemetry from the AGON command plane. Events stream continuously from edge sensors and correlation engines.
+              Recent security events and verdicts from the policy engine. Attacker geography and metrics below use seed data until real ingest sources are connected.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -157,8 +157,8 @@ export default function MonitoringDashboard() {
         <div className="grid grid-cols-12 gap-4">
           <div className="col-span-12 lg:col-span-7 border-2 border-white bg-black">
             <div className="border-b-2 border-white px-3 py-2 flex items-center justify-between">
-              <span className="font-mono text-[11px] font-bold flex items-center gap-2"><Globe className="w-3.5 h-3.5" /> ATTACKER GEOGRAPHY</span>
-              <span className="font-mono text-[10px] text-white/60 tabular-nums">{totalAttacks.toLocaleString()} EVENTS / 24H</span>
+              <span className="font-mono text-[11px] font-bold flex items-center gap-2"><Globe className="w-3.5 h-3.5" /> ATTACKER GEOGRAPHY <span className="text-white/40 font-normal">(seed data)</span></span>
+              <span className="font-mono text-[10px] text-white/60 tabular-nums">{totalAttacks.toLocaleString()} sample events</span>
             </div>
             <div className="relative bg-grid-dark" style={{ aspectRatio: '2 / 1' }}>
               <svg viewBox="0 0 100 50" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">

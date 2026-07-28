@@ -3,42 +3,42 @@ import { Radar, Zap, Cpu, Database, Lock, GitBranch, Server, Cloud } from 'lucid
 
 const LAYERS = [
   {
-    name: 'COLLECTION',
-    icon: Radar,
-    nodes: ['Edge Sensors', 'Honeypots', 'NetFlow', 'EDR Agents', 'Threat Feeds'],
-    note: '4200 distributed collectors · 312 intel feeds',
-  },
-  {
     name: 'INGEST',
+    icon: Radar,
+    nodes: ['REST API', 'Webhook', 'Batch ingest'],
+    note: 'POST /api/security-events, /api/ingest, /api/webhook',
+  },
+  {
+    name: 'NORMALIZE',
     icon: Zap,
-    nodes: ['Kafka Bus', 'Stream Parser', 'PII Tokenizer', 'Schema Registry'],
-    note: '4.12M events/sec · backpressure-aware',
+    nodes: ['Severity mapping', 'Event type parsing', 'Field validation'],
+    note: 'deterministic input normalization',
   },
   {
-    name: 'DETECTION',
+    name: 'POLICY',
     icon: Cpu,
-    nodes: ['ML Inference', 'Signature Engine', 'Anomaly Detector', 'YARA Ruleset'],
-    note: 'dual-track: heuristic + transformer model',
+    nodes: ['Severity scoring', 'Event type scoring', 'Threshold rules'],
+    note: 'rule-based scoring, no ML model in the loop',
   },
   {
-    name: 'CORRELATION',
+    name: 'VERDICT',
     icon: Database,
-    nodes: ['Graph DB', 'Entity Resolver', 'Timeline Builder', 'Scoring Engine'],
-    note: 'attack-chain reconstruction in < 800ms',
+    nodes: ['Risk score', 'BLOCK / REVIEW / ALLOW', 'Reasons + controls'],
+    note: 'explainable, reproducible per policy version',
   },
   {
-    name: 'RESPONSE',
+    name: 'AUDIT',
     icon: Lock,
-    nodes: ['Playbook Runner', 'Isolation', 'Blocklist Push', 'Ticket Dispatch'],
-    note: 'autonomous for CRITICAL · human-gated otherwise',
+    nodes: ['Hash-chained receipt', 'Approval queue', 'JSON/CSV export'],
+    note: 'human approval required for REVIEW verdicts',
   },
 ];
 
 const DATA_POINTS = [
-  { icon: Server, label: 'REGIONS', value: '3 ACTIVE' },
-  { icon: Cloud, label: 'CLOUD', value: 'MULTI' },
-  { icon: GitBranch, label: 'RELEASE', value: 'CANARY' },
-  { icon: Cpu, label: 'MODEL', value: 'v7.3-sec' },
+  { icon: Server, label: 'BACKEND', value: 'VERCEL FN' },
+  { icon: Cloud, label: 'STORAGE', value: 'SUPABASE' },
+  { icon: GitBranch, label: 'STATUS', value: 'MVP' },
+  { icon: Cpu, label: 'POLICY', value: 'v1 (rule-based)' },
 ];
 
 export default function Blueprint() {
@@ -51,7 +51,7 @@ export default function Blueprint() {
             DATA-FLOW ARCHITECTURE
           </h2>
           <p className="mt-3 font-grotesk text-sm sm:text-base max-w-xl text-black/70">
-            Five-stage pipeline. Signals flow left to right — collected, normalized, analyzed, correlated, and acted upon. Each stage is independently scalable and fault-isolated.
+            Five-stage pipeline as implemented today: events flow left to right through ingest, normalization, deterministic policy, verdict generation, and audit — each stage maps to real code in this repository, not a target architecture.
           </p>
         </div>
 

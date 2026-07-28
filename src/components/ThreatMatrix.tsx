@@ -68,7 +68,7 @@ export default function ThreatMatrix() {
               ACTIVE THREAT REGISTRY
             </h2>
             <p className="mt-3 font-grotesk text-sm sm:text-base max-w-xl text-black/70">
-              Real-time inventory of tracked adversaries, attack vectors, and mitigation state. Sorted by severity by default.
+              Sample threat registry (seed data) illustrating the kind of entries a real threat-intel feed would populate. Sorted by severity by default.
             </p>
           </div>
           <div className="flex gap-2">
@@ -147,7 +147,7 @@ export default function ThreatMatrix() {
         </div>
         <div className="mt-3 font-mono text-[10px] text-black/50 flex justify-between">
           <span>SHOWING {threats.length} OF {threats.length} TRACKED ENTITIES</span>
-          <span>SOURCE: AGON_CORRELATION_GRAPH · REFRESH 5s</span>
+          <span>SOURCE: /api/threats (seed data)</span>
         </div>
       </div>
     </section>

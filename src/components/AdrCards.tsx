@@ -11,14 +11,14 @@ const STATUS_META: Record<Adr['status'], { icon: LucideIcon; cls: string }> = {
 };
 
 const REQUIREMENTS = [
-  { n: 'R-01', t: 'Sub-second detection', d: 'Detect known signatures in < 1s from wire to alert.' },
-  { n: 'R-02', t: 'Horizontal scale', d: 'Ingest pipeline must sustain 5M events/sec at p99.' },
-  { n: 'R-03', t: 'Zero-trust enforcement', d: 'All internal service calls require mTLS + SPIFFE identity.' },
-  { n: 'R-04', t: 'Autonomous response', d: 'Containment actions execute without human approval for CRITICAL.' },
-  { n: 'R-05', t: 'Tamper-evident audit', d: 'Append-only, hash-chained event log for every action.' },
-  { n: 'R-06', t: 'Multi-region failover', d: 'RTO < 60s, RPO < 5s across 3 active regions.' },
-  { n: 'R-07', t: 'Privacy by design', d: 'PII tokenized at ingest; raw data never leaves enclave.' },
-  { n: 'R-08', t: 'ML model governance', d: 'Versioned models with rollback and drift monitoring.' },
+  { n: 'R-01', t: 'Deterministic verdict', d: 'Implemented — every event gets a reproducible score from the same rule set.' },
+  { n: 'R-02', t: 'Explainable decisions', d: 'Implemented — each verdict returns reasons and recommended controls.' },
+  { n: 'R-03', t: 'Tamper-evident audit', d: 'Implemented — append-only, hash-chained receipt per event.' },
+  { n: 'R-04', t: 'Human review gate', d: 'Implemented — REVIEW verdicts require operator approve/reject before resolution.' },
+  { n: 'R-05', t: 'Token-gated ingest', d: 'Implemented — write endpoints require a signed ingest/API token.' },
+  { n: 'R-06', t: 'Dual persistence', d: 'Implemented — Supabase in production, deterministic local fallback for demos.' },
+  { n: 'R-07', t: 'Real threat intel enrichment', d: 'Roadmap — not yet implemented; IP reputation is not looked up against any external feed.' },
+  { n: 'R-08', t: 'Multi-tenant auth', d: 'Roadmap — not yet implemented; current auth is a single shared API token.' },
 ];
 
 export default function AdrCards() {
