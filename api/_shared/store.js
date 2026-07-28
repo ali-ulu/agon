@@ -145,7 +145,15 @@ export async function listRows(table, limit) {
   return typeof limit === 'number' ? rows.slice(0, limit) : rows;
 }
 
-export async function insertSecurityEvent(input) {
+// Serializes chain-head reads with inserts so concurrent requests within this
+// process cannot read the same previous_hash and fork the audit chain. This
+// does not protect against races across multiple concurrent serverless
+// instances writing to Supabase; that would require a DB-side lock (e.g. an
+// advisory lock or a serializing Postgres function) and is a known scaling
+// limitation of the in-process approach used here.
+let insertQueue = Promise.resolve();
+
+async function insertSecurityEventLocked(input) {
   const supabase = getSupabaseClientIfConfigured();
   const previousHash = await getLatestAuditHash(supabase);
   const receipt = buildReceipt(input, previousHash);
@@ -175,6 +183,12 @@ export async function insertSecurityEvent(input) {
   });
 
   return next;
+}
+
+export function insertSecurityEvent(input) {
+  const result = insertQueue.then(() => insertSecurityEventLocked(input));
+  insertQueue = result.then(() => undefined, () => undefined);
+  return result;
 }
 
 export async function insertSecurityEvents(inputs) {
