@@ -2,11 +2,11 @@ import { motion } from 'framer-motion';
 import { ArrowDown, Cpu, Radar, Database, Zap, Lock, Terminal } from 'lucide-react';
 
 const ARCH_NODES = [
-  { label: 'SENSOR MESH', sub: '4200 nodes', icon: Radar, x: 10, y: 50 },
-  { label: 'INGEST BUS', sub: 'kafka · 4M/s', icon: Zap, x: 34, y: 22 },
-  { label: 'DETECTION ENGINE', sub: 'ML + sig', icon: Cpu, x: 34, y: 78 },
-  { label: 'CORRELATION', sub: 'graph db', icon: Database, x: 60, y: 50 },
-  { label: 'RESPONSE', sub: 'auto-mitigate', icon: Lock, x: 86, y: 50 },
+  { label: 'EVENT SOURCE', sub: 'API / webhook', icon: Radar, x: 10, y: 50 },
+  { label: 'INGEST', sub: '/api/security-events', icon: Zap, x: 34, y: 22 },
+  { label: 'POLICY ENGINE', sub: 'deterministic rules', icon: Cpu, x: 34, y: 78 },
+  { label: 'AUDIT CHAIN', sub: 'hash-linked receipts', icon: Database, x: 60, y: 50 },
+  { label: 'VERDICT', sub: 'block / review / allow', icon: Lock, x: 86, y: 50 },
 ];
 
 const EDGES = [
@@ -103,7 +103,7 @@ export default function Hero() {
               </div>
               <div className="border-t-2 border-black px-3 py-2 flex items-center justify-between bg-white">
                 <span className="font-mono text-[10px]">DATA_FLOW: left → right</span>
-                <span className="font-mono text-[10px] font-bold">● STREAMING</span>
+                <span className="font-mono text-[10px] font-bold">ACTUAL PIPELINE</span>
               </div>
             </div>
           </div>

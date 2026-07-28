@@ -36,7 +36,7 @@ export default function AiTasks() {
               AUTOMATION BACKLOG
             </h2>
             <p className="mt-3 font-grotesk text-sm sm:text-base max-w-xl text-black/70">
-              Workstream breakdown for the autonomous-response intelligence layer. Tracked by category, owner, and completion.
+              Internal engineering backlog for the policy engine and governance loop. Tracked by category, owner, and completion.
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">

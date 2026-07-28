@@ -13,7 +13,7 @@ export default function Footer() {
               <span className="font-mono font-bold text-lg tracking-tighter">AGON</span>
             </div>
             <p className="font-grotesk text-sm text-black/60 max-w-sm leading-snug">
-              Modular Intelligent Responsive Adaptive Guardian Environment. Autonomous threat detection and response at planetary scale.
+              A deterministic security-event policy engine: ingest an event, apply rule-based scoring, return a BLOCK/REVIEW/ALLOW verdict with a tamper-evident audit receipt.
             </p>
           </div>
           <div className="col-span-6 md:col-span-3">
@@ -28,10 +28,9 @@ export default function Footer() {
           <div className="col-span-6 md:col-span-4">
             <div className="font-mono text-[10px] font-bold mb-3 border-b-2 border-black pb-1">STATUS</div>
             <div className="font-mono text-xs space-y-1.5 text-black/70">
-              <div className="flex justify-between"><span>API</span><span className="font-bold text-black">● OPERATIONAL</span></div>
-              <div className="flex justify-between"><span>INGEST</span><span className="font-bold text-black">● STREAMING</span></div>
-              <div className="flex justify-between"><span>DETECTION</span><span className="font-bold text-black">● ARMED</span></div>
-              <div className="flex justify-between"><span>BUILD</span><span className="tabular-nums">v4.2.0 · {new Date().getFullYear()}</span></div>
+              <div className="flex justify-between"><span>POLICY ENGINE</span><span className="font-bold text-black">agon-mvp-policy-v1</span></div>
+              <div className="flex justify-between"><span>PERSISTENCE</span><span className="font-bold text-black">SUPABASE / LOCAL</span></div>
+              <div className="flex justify-between"><span>BUILD</span><span className="tabular-nums">v0.2.0 · {new Date().getFullYear()}</span></div>
             </div>
           </div>
         </div>
