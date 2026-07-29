@@ -6,20 +6,25 @@ import type {
   PolicyConfig,
   SecurityEvent,
   SystemMetric,
-  Threat,
+  ThreatMatchesResponse,
 } from './api';
 
 const STORAGE_KEY = 'agon:mvp:security-events';
 const APPROVAL_QUEUE_KEY = 'agon:mvp:approval-queue';
 
-const threats: Threat[] = [
-  { id: 1, code: 'APT-042', name: 'Black Kite Relay', severity: 'CRITICAL', status: 'ACTIVE', vector: 'credential replay + API abuse', mitre: 'T1110/T1190', target: 'identity edge', last_seen: '2026-06-30T08:12:00Z' },
-  { id: 2, code: 'MAL-119', name: 'Cache Wiper Loader', severity: 'HIGH', status: 'CONTAINED', vector: 'malware signature', mitre: 'T1059/T1105', target: 'linux workload', last_seen: '2026-06-30T07:44:00Z' },
-  { id: 3, code: 'BOT-301', name: 'Low Orbit Scanner', severity: 'MEDIUM', status: 'MONITORING', vector: 'port scan', mitre: 'T1046', target: 'public ingress', last_seen: '2026-06-30T06:21:00Z' },
-  { id: 4, code: 'DLP-007', name: 'Outbound Drift', severity: 'CRITICAL', status: 'ACTIVE', vector: 'data exfiltration', mitre: 'T1041', target: 'object storage', last_seen: '2026-06-30T08:39:00Z' },
-  { id: 5, code: 'GEO-204', name: 'Impossible Admin Travel', severity: 'MEDIUM', status: 'MONITORING', vector: 'geo anomaly', mitre: 'T1078', target: 'admin console', last_seen: '2026-06-30T08:01:00Z' },
-  { id: 6, code: 'RL-501', name: 'Burst Client', severity: 'LOW', status: 'MITIGATED', vector: 'rate limit breach', mitre: 'T1499', target: 'api gateway', last_seen: '2026-06-30T05:18:00Z' },
-];
+// The local (no-backend) fallback runs entirely offline in the browser and
+// cannot reach the abuse.ch feed itself (no server-side proxy, and the feed
+// does not support browser CORS). Report that honestly instead of faking a
+// threat-intel result.
+const THREATS_UNAVAILABLE_LOCALLY: ThreatMatchesResponse = {
+  matches: [],
+  status: {
+    source: 'abuse.ch Feodo Tracker',
+    entries: 0,
+    fetched_at: null,
+    last_error: 'Threat-intel lookups require the server API and are not available in local fallback mode.',
+  },
+};
 
 const adrs: Adr[] = [
   { id: 1, number: 'ADR-001', title: 'Deterministic verdict layer before autonomous response', status: 'ACCEPTED', context: 'Automated mitigation cannot rely on opaque model output alone.', decision: 'Every event receives a policy verdict, risk score, controls list, and tamper-evident receipt before response.', consequences: 'The MVP can show why an action was allowed, reviewed, or blocked.' },
@@ -290,7 +295,7 @@ export async function handleLocalApi<T>(path: string, opts?: RequestInit): Promi
   const route = url.pathname;
   const method = String(opts?.method || 'GET').toUpperCase();
 
-  if (route === '/threats') return threats as T;
+  if (route === '/threats') return THREATS_UNAVAILABLE_LOCALLY as T;
   if (route === '/adrs') return adrs as T;
   if (route === '/ai-tasks') return aiTasks as T;
   if (route === '/attacker-locations') return computeAttackerActivity(getEvents()) as T;

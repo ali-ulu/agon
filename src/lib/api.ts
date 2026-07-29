@@ -46,16 +46,27 @@ export function toErrorMessage(error: unknown): string {
   return getErrorMessage(error);
 }
 
-export type Threat = {
-  id: number;
-  code: string;
-  name: string;
-  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
-  status: 'ACTIVE' | 'CONTAINED' | 'MONITORING' | 'MITIGATED';
-  vector: string;
-  mitre: string;
-  target: string;
+export type ThreatMatch = {
+  ip: string;
+  malware: string;
+  first_seen: string | null;
+  last_online: string | null;
+  c2_status: string;
+  event_count: number;
+  worst_verdict: 'ALLOW' | 'REVIEW' | 'BLOCK';
   last_seen: string;
+};
+
+export type ThreatIntelStatus = {
+  source: string;
+  entries: number;
+  fetched_at: string | null;
+  last_error: string | null;
+};
+
+export type ThreatMatchesResponse = {
+  matches: ThreatMatch[];
+  status: ThreatIntelStatus;
 };
 
 export type Adr = {
