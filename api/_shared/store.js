@@ -1,6 +1,7 @@
 import { getSupabaseClientIfConfigured } from '../db-client.js';
 import { adrs, ai_tasks, attacker_locations, security_events, system_metrics, threats } from './sample-data.js';
 import { buildAuditHash, withPolicyReceipt } from './policy-engine.js';
+import { lookupManyThreatIntel, getThreatIntelStatus } from './threat-intel.js';
 
 const POLICY_VERSION = 'agon-mvp-policy-v1';
 
@@ -200,6 +201,30 @@ export async function listAttackerActivity(limit = 20) {
   }
 
   return aggregateAttackerActivity(seed.security_events, limit);
+}
+
+// Cross-references source IPs actually seen in ingested events against a
+// real threat-intel feed (abuse.ch Feodo Tracker), rather than showing
+// invented threat-actor names. If the feed is unavailable, this returns an
+// empty match list (fail open) plus a status block explaining why — it never
+// throws and never blocks the rest of the dashboard from loading.
+export async function listThreatMatches(limit = 50) {
+  const activity = await listAttackerActivity(200);
+  const ips = activity.map((entry) => entry.ip);
+  const matches = await lookupManyThreatIntel(ips);
+
+  const results = activity
+    .filter((entry) => matches.has(entry.ip))
+    .map((entry) => ({
+      ip: entry.ip,
+      ...matches.get(entry.ip),
+      event_count: entry.event_count,
+      worst_verdict: entry.worst_verdict,
+      last_seen: entry.last_seen,
+    }))
+    .slice(0, limit);
+
+  return { matches: results, status: getThreatIntelStatus() };
 }
 
 // Rolling in-process sample of real policy-evaluation durations (ms), used to
