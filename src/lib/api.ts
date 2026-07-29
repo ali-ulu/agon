@@ -113,7 +113,7 @@ export type SystemMetric = {
   value: number;
   unit: string;
   status: 'NOMINAL' | 'WARNING' | 'CRITICAL';
-  trend: 'UP' | 'DOWN' | 'FLAT';
+  trend?: 'UP' | 'DOWN' | 'FLAT';
 };
 
 export type ApprovalQueueItem = {
