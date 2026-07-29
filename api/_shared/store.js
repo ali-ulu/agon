@@ -145,6 +145,63 @@ export async function listRows(table, limit) {
   return typeof limit === 'number' ? rows.slice(0, limit) : rows;
 }
 
+const PRIVATE_IP_RE = /^(10\.|192\.168\.|127\.|172\.(1[6-9]|2\d|3[0-1])\.|0\.0\.0\.0$)/;
+
+// No external geo-IP lookup is performed (no third-party API dependency).
+// This aggregates real ingested events by source IP instead of pretending to
+// know a precise city/country, which we cannot know without a geo database.
+function aggregateAttackerActivity(events, limit) {
+  const byIp = new Map();
+
+  for (const event of events) {
+    const ip = event.ip || 'unknown';
+    const entry = byIp.get(ip) || {
+      ip,
+      is_private: PRIVATE_IP_RE.test(ip),
+      event_count: 0,
+      block_count: 0,
+      review_count: 0,
+      event_types: new Set(),
+      last_seen: event.timestamp,
+      worst_verdict: 'ALLOW',
+    };
+
+    entry.event_count += 1;
+    if (event.verdict === 'BLOCK') entry.block_count += 1;
+    if (event.verdict === 'REVIEW') entry.review_count += 1;
+    entry.event_types.add(event.event_type);
+    if (new Date(event.timestamp) > new Date(entry.last_seen)) entry.last_seen = event.timestamp;
+    if (event.verdict === 'BLOCK' || entry.worst_verdict !== 'BLOCK') {
+      if (event.verdict === 'BLOCK' || (event.verdict === 'REVIEW' && entry.worst_verdict === 'ALLOW')) {
+        entry.worst_verdict = event.verdict;
+      }
+    }
+
+    byIp.set(ip, entry);
+  }
+
+  return [...byIp.values()]
+    .map((entry) => ({ ...entry, event_types: [...entry.event_types] }))
+    .sort((a, b) => b.event_count - a.event_count)
+    .slice(0, limit);
+}
+
+export async function listAttackerActivity(limit = 20) {
+  const supabase = getSupabaseClientIfConfigured();
+
+  if (!shouldUseLocalData() && supabase) {
+    const { data, error } = await supabase
+      .from('security_events')
+      .select('ip, verdict, event_type, timestamp')
+      .order('timestamp', { ascending: false })
+      .limit(500);
+    if (error) throw error;
+    return aggregateAttackerActivity(data || [], limit);
+  }
+
+  return aggregateAttackerActivity(seed.security_events, limit);
+}
+
 // Serializes chain-head reads with inserts so concurrent requests within this
 // process cannot read the same previous_hash and fork the audit chain. This
 // does not protect against races across multiple concurrent serverless
