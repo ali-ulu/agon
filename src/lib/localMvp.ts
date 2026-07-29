@@ -69,12 +69,49 @@ function computeAttackerActivity(events: SecurityEvent[], limit = 20): AttackerA
   return [...byIp.values()].sort((a, b) => b.event_count - a.event_count).slice(0, limit);
 }
 
-const metrics: SystemMetric[] = [
-  { id: 1, metric_name: 'events evaluated', value: 18420, unit: '24h', status: 'NOMINAL', trend: 'UP' },
-  { id: 2, metric_name: 'block verdicts', value: 37, unit: '24h', status: 'WARNING', trend: 'UP' },
-  { id: 3, metric_name: 'review queue', value: 12, unit: 'open', status: 'WARNING', trend: 'FLAT' },
-  { id: 4, metric_name: 'policy latency', value: 42, unit: 'ms p95', status: 'NOMINAL', trend: 'DOWN' },
-];
+// Rolling in-tab sample of real local policy-evaluation durations (ms).
+// Resets on page reload, since there is nowhere to persist it client-side.
+const MAX_LATENCY_SAMPLES = 200;
+const latencySamples: number[] = [];
+let previousLatencyP95: number | null = null;
+
+function recordLocalLatency(ms: number) {
+  latencySamples.push(ms);
+  if (latencySamples.length > MAX_LATENCY_SAMPLES) latencySamples.shift();
+}
+
+function computeP95(samples: number[]): number | null {
+  if (!samples.length) return null;
+  const sorted = [...samples].sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1);
+  return sorted[idx];
+}
+
+function computeSystemMetrics(events: SecurityEvent[], approvalQueue: ApprovalQueueItem[]): SystemMetric[] {
+  const totalEvents = events.length;
+  const blockCount = events.filter((e) => e.verdict === 'BLOCK').length;
+  const pendingReview = approvalQueue.filter((item) => item.status === 'PENDING').length;
+
+  const p95 = computeP95(latencySamples);
+  const trend = p95 == null || previousLatencyP95 == null
+    ? undefined
+    : p95 > previousLatencyP95 ? 'UP' : p95 < previousLatencyP95 ? 'DOWN' : 'FLAT';
+  if (p95 != null) previousLatencyP95 = p95;
+
+  return [
+    { id: 1, metric_name: 'events evaluated', value: totalEvents, unit: 'total', status: 'NOMINAL' },
+    { id: 2, metric_name: 'block verdicts', value: blockCount, unit: 'total', status: blockCount > 0 ? 'WARNING' : 'NOMINAL' },
+    { id: 3, metric_name: 'review queue', value: pendingReview, unit: 'pending', status: pendingReview > 0 ? 'WARNING' : 'NOMINAL' },
+    {
+      id: 4,
+      metric_name: 'policy latency',
+      value: p95 ?? 0,
+      unit: p95 == null ? 'no samples this tab' : 'ms p95 (this tab)',
+      status: p95 != null && p95 > 5 ? 'WARNING' : 'NOMINAL',
+      trend,
+    },
+  ];
+}
 
 const seedEvents: SecurityEvent[] = [
   { id: 4, timestamp: '2026-06-30T08:39:12.000Z', severity: 'CRITICAL', source: 'dlp-engine', event_type: 'DATA_EXFIL', message: 'Anomalous outbound transfer 2.4GB to unknown host', ip: '212.193.30.47', verdict: 'BLOCK', risk_score: 100, action: 'contain_and_escalate', controls: ['block_source_ip', 'open_incident', 'require_human_approval_for_release'], reasons: ['DATA_EXFIL is configured as a blocking event type.'], policy_version: 'agon-mvp-policy-v1', previous_hash: 'GENESIS', audit_hash: 'local-seed-0004' },
@@ -207,6 +244,7 @@ function enqueueReview(newEvent: SecurityEvent) {
 }
 
 function createEvent(input: EventInput): SecurityEvent {
+  const evalStart = performance.now();
   const events = getEvents();
   const severity = String(input.severity || 'MEDIUM').toUpperCase() as SecurityEvent['severity'];
   const eventType = String(input.event_type || input.type || 'UNKNOWN_EVENT').toUpperCase().replace(/[^A-Z0-9_]/g, '_');
@@ -215,6 +253,7 @@ function createEvent(input: EventInput): SecurityEvent {
   const reviewType = LOCAL_POLICY_CONFIG.review_types.includes(eventType);
   const verdict: SecurityEvent['verdict'] = risk >= LOCAL_POLICY_CONFIG.block_threshold || blockType ? 'BLOCK' : risk >= LOCAL_POLICY_CONFIG.review_threshold || reviewType ? 'REVIEW' : 'ALLOW';
   const previousHash = events[0]?.audit_hash || 'GENESIS';
+  recordLocalLatency(performance.now() - evalStart);
   const next: SecurityEvent = {
     id: Math.max(...events.map((event) => event.id), 0) + 1,
     timestamp: new Date().toISOString(),
@@ -255,7 +294,7 @@ export async function handleLocalApi<T>(path: string, opts?: RequestInit): Promi
   if (route === '/adrs') return adrs as T;
   if (route === '/ai-tasks') return aiTasks as T;
   if (route === '/attacker-locations') return computeAttackerActivity(getEvents()) as T;
-  if (route === '/system-metrics') return metrics as T;
+  if (route === '/system-metrics') return computeSystemMetrics(getEvents(), getApprovalQueue()) as T;
   if (route === '/verdicts') return getEvents() as T;
 
   if (route === '/approval-queue') {

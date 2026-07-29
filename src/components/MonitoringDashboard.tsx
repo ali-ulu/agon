@@ -11,7 +11,7 @@ const SEV_CLS: Record<string, string> = {
   INFO: 'bg-white border border-black/10 text-black/50',
 };
 
-const TREND_ICON: Record<SystemMetric['trend'], LucideIcon> = { UP: TrendingUp, DOWN: TrendingDown, FLAT: Minus };
+const TREND_ICON: Record<'UP' | 'DOWN' | 'FLAT', LucideIcon> = { UP: TrendingUp, DOWN: TrendingDown, FLAT: Minus };
 const STATUS_CLS: Record<string, string> = {
   NOMINAL: 'bg-black text-white',
   WARNING: 'stripe-warning text-black',
@@ -134,7 +134,7 @@ export default function MonitoringDashboard() {
             <div key={i} className="border-2 border-white/30 p-4 h-24"><div className="h-4 w-1/2 bg-white/10 animate-pulse mb-2" /><div className="h-6 w-2/3 bg-white/10 animate-pulse" /></div>
           ))}
           {!loading && metrics.map((m) => {
-            const TIcon = TREND_ICON[m.trend] || Minus;
+            const TIcon = m.trend ? TREND_ICON[m.trend] : null;
             return (
               <div key={m.id} className="border-2 border-white bg-white text-black p-4 relative overflow-hidden">
                 <div className="flex items-start justify-between">
@@ -145,9 +145,11 @@ export default function MonitoringDashboard() {
                   <span className="font-grotesk font-bold text-3xl tabular-nums leading-none">{Number(m.value).toLocaleString()}</span>
                   <span className="font-mono text-xs text-black/50">{m.unit}</span>
                 </div>
-                <div className="mt-2 flex items-center gap-1 font-mono text-[10px] text-black/50">
-                  <TIcon className="w-3 h-3" /> {m.trend}
-                </div>
+                {m.trend && TIcon && (
+                  <div className="mt-2 flex items-center gap-1 font-mono text-[10px] text-black/50">
+                    <TIcon className="w-3 h-3" /> {m.trend}
+                  </div>
+                )}
               </div>
             );
           })}

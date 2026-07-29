@@ -202,6 +202,26 @@ export async function listAttackerActivity(limit = 20) {
   return aggregateAttackerActivity(seed.security_events, limit);
 }
 
+// Rolling in-process sample of real policy-evaluation durations (ms), used to
+// report an actual measured p95 latency instead of a fabricated number. This
+// resets on every cold start / new serverless instance, so it reflects "this
+// process since it started," not a durable historical metric.
+const MAX_LATENCY_SAMPLES = 200;
+const latencySamples = [];
+let previousLatencyP95 = null;
+
+function recordPolicyLatency(ms) {
+  latencySamples.push(ms);
+  if (latencySamples.length > MAX_LATENCY_SAMPLES) latencySamples.shift();
+}
+
+function computeP95(samples) {
+  if (!samples.length) return null;
+  const sorted = [...samples].sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1);
+  return sorted[idx];
+}
+
 // Serializes chain-head reads with inserts so concurrent requests within this
 // process cannot read the same previous_hash and fork the audit chain. This
 // does not protect against races across multiple concurrent serverless
@@ -213,7 +233,9 @@ let insertQueue = Promise.resolve();
 async function insertSecurityEventLocked(input) {
   const supabase = getSupabaseClientIfConfigured();
   const previousHash = await getLatestAuditHash(supabase);
+  const evalStart = Date.now();
   const receipt = buildReceipt(input, previousHash);
+  recordPolicyLatency(Date.now() - evalStart);
   const next = {
     id: nextId('security_events'),
     ...receipt,
@@ -232,12 +254,6 @@ async function insertSecurityEventLocked(input) {
 
   seed.security_events.unshift(next);
   await enqueueReviewIfNeeded(next, null);
-  seed.system_metrics = seed.system_metrics.map((metric) => {
-    if (metric.metric_name === 'events evaluated') return { ...metric, value: Number(metric.value) + 1, trend: 'UP' };
-    if (metric.metric_name === 'block verdicts' && next.verdict === 'BLOCK') return { ...metric, value: Number(metric.value) + 1, status: 'WARNING', trend: 'UP' };
-    if (metric.metric_name === 'review queue' && next.verdict === 'REVIEW') return { ...metric, value: Number(metric.value) + 1, status: 'WARNING', trend: 'UP' };
-    return metric;
-  });
 
   return next;
 }
@@ -362,4 +378,49 @@ export async function exportSecurityEvents({ format, limit, verdict, since }) {
     previous_hash: row.previous_hash,
     audit_hash: row.audit_hash,
   }));
+}
+
+export async function getSystemMetrics() {
+  const supabase = getSupabaseClientIfConfigured();
+  let totalEvents;
+  let blockCount;
+  let pendingReview;
+
+  if (!shouldUseLocalData() && supabase) {
+    const [totalRes, blockRes, pendingRes] = await Promise.all([
+      supabase.from('security_events').select('*', { count: 'exact', head: true }),
+      supabase.from('security_events').select('*', { count: 'exact', head: true }).eq('verdict', 'BLOCK'),
+      supabase.from('approval_queue').select('*', { count: 'exact', head: true }).eq('status', 'PENDING'),
+    ]);
+    if (totalRes.error) throw totalRes.error;
+    if (blockRes.error) throw blockRes.error;
+    if (pendingRes.error) throw pendingRes.error;
+    totalEvents = totalRes.count ?? 0;
+    blockCount = blockRes.count ?? 0;
+    pendingReview = pendingRes.count ?? 0;
+  } else {
+    totalEvents = seed.security_events.length;
+    blockCount = seed.security_events.filter((event) => event.verdict === 'BLOCK').length;
+    pendingReview = seed.approval_queue.filter((item) => item.status === 'PENDING').length;
+  }
+
+  const p95 = computeP95(latencySamples);
+  const latencyTrend = p95 == null || previousLatencyP95 == null
+    ? undefined
+    : p95 > previousLatencyP95 ? 'UP' : p95 < previousLatencyP95 ? 'DOWN' : 'FLAT';
+  if (p95 != null) previousLatencyP95 = p95;
+
+  return [
+    { id: 1, metric_name: 'events evaluated', value: totalEvents, unit: 'total', status: 'NOMINAL' },
+    { id: 2, metric_name: 'block verdicts', value: blockCount, unit: 'total', status: blockCount > 0 ? 'WARNING' : 'NOMINAL' },
+    { id: 3, metric_name: 'review queue', value: pendingReview, unit: 'pending', status: pendingReview > 0 ? 'WARNING' : 'NOMINAL' },
+    {
+      id: 4,
+      metric_name: 'policy latency',
+      value: p95 ?? 0,
+      unit: p95 == null ? 'no samples this process' : 'ms p95 (this process)',
+      status: p95 != null && p95 > 50 ? 'WARNING' : 'NOMINAL',
+      trend: latencyTrend,
+    },
+  ];
 }
