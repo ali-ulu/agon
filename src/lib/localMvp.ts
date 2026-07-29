@@ -2,7 +2,7 @@ import type {
   Adr,
   AiTask,
   ApprovalQueueItem,
-  AttackerLocation,
+  AttackerActivity,
   PolicyConfig,
   SecurityEvent,
   SystemMetric,
@@ -34,13 +34,40 @@ const aiTasks: AiTask[] = [
   { id: 4, category: 'GOVERNANCE', title: 'Approval queue', description: 'Operator approve/reject flow for REVIEW verdicts.', assignee: 'frontend', status: 'DONE', progress: 100 },
 ];
 
-const attackers: AttackerLocation[] = [
-  { id: 1, country: 'Netherlands', city: 'Amsterdam', lat: 52.3676, lng: 4.9041, attacks: 1280, threat_actor: 'Black Kite Relay' },
-  { id: 2, country: 'Germany', city: 'Frankfurt', lat: 50.1109, lng: 8.6821, attacks: 910, threat_actor: 'Low Orbit Scanner' },
-  { id: 3, country: 'Singapore', city: 'Singapore', lat: 1.3521, lng: 103.8198, attacks: 720, threat_actor: 'Burst Client' },
-  { id: 4, country: 'United States', city: 'Ashburn', lat: 39.0438, lng: -77.4874, attacks: 640, threat_actor: 'Credential Replay' },
-  { id: 5, country: 'Türkiye', city: 'Istanbul', lat: 41.0082, lng: 28.9784, attacks: 310, threat_actor: 'Internal QA Sensor' },
-];
+const PRIVATE_IP_RE = /^(10\.|192\.168\.|127\.|172\.(1[6-9]|2\d|3[0-1])\.|0\.0\.0\.0$)/;
+
+// No external geo-IP lookup (no third-party API dependency). Aggregates
+// real locally-stored events by source IP instead of a fake seed list.
+function computeAttackerActivity(events: SecurityEvent[], limit = 20): AttackerActivity[] {
+  const byIp = new Map<string, AttackerActivity>();
+
+  for (const event of events) {
+    const ip = event.ip || 'unknown';
+    const entry = byIp.get(ip) || {
+      ip,
+      is_private: PRIVATE_IP_RE.test(ip),
+      event_count: 0,
+      block_count: 0,
+      review_count: 0,
+      event_types: [] as string[],
+      last_seen: event.timestamp,
+      worst_verdict: 'ALLOW' as AttackerActivity['worst_verdict'],
+    };
+
+    entry.event_count += 1;
+    if (event.verdict === 'BLOCK') entry.block_count += 1;
+    if (event.verdict === 'REVIEW') entry.review_count += 1;
+    if (!entry.event_types.includes(event.event_type)) entry.event_types.push(event.event_type);
+    if (new Date(event.timestamp) > new Date(entry.last_seen)) entry.last_seen = event.timestamp;
+    if (event.verdict === 'BLOCK' || (event.verdict === 'REVIEW' && entry.worst_verdict === 'ALLOW')) {
+      entry.worst_verdict = event.verdict;
+    }
+
+    byIp.set(ip, entry);
+  }
+
+  return [...byIp.values()].sort((a, b) => b.event_count - a.event_count).slice(0, limit);
+}
 
 const metrics: SystemMetric[] = [
   { id: 1, metric_name: 'events evaluated', value: 18420, unit: '24h', status: 'NOMINAL', trend: 'UP' },
@@ -227,7 +254,7 @@ export async function handleLocalApi<T>(path: string, opts?: RequestInit): Promi
   if (route === '/threats') return threats as T;
   if (route === '/adrs') return adrs as T;
   if (route === '/ai-tasks') return aiTasks as T;
-  if (route === '/attacker-locations') return attackers as T;
+  if (route === '/attacker-locations') return computeAttackerActivity(getEvents()) as T;
   if (route === '/system-metrics') return metrics as T;
   if (route === '/verdicts') return getEvents() as T;
 

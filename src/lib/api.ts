@@ -96,14 +96,15 @@ export type SecurityEvent = {
   audit_hash?: string;
 };
 
-export type AttackerLocation = {
-  id: number;
-  country: string;
-  city: string;
-  lat: number;
-  lng: number;
-  attacks: number;
-  threat_actor: string;
+export type AttackerActivity = {
+  ip: string;
+  is_private: boolean;
+  event_count: number;
+  block_count: number;
+  review_count: number;
+  event_types: string[];
+  last_seen: string;
+  worst_verdict: 'ALLOW' | 'REVIEW' | 'BLOCK';
 };
 
 export type SystemMetric = {

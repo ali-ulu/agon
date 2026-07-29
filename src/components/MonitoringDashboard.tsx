@@ -1,7 +1,7 @@
 import { useCallback, useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Activity, TrendingUp, TrendingDown, Minus, Globe, Radio, Download, type LucideIcon } from 'lucide-react';
-import { fetchJSON, isEventSimulationEnabled, toErrorMessage, type SecurityEvent, type AttackerLocation, type SystemMetric } from '../lib/api';
+import { fetchJSON, isEventSimulationEnabled, toErrorMessage, type SecurityEvent, type AttackerActivity, type SystemMetric } from '../lib/api';
 
 const SEV_CLS: Record<string, string> = {
   CRITICAL: 'bg-black text-white',
@@ -18,15 +18,15 @@ const STATUS_CLS: Record<string, string> = {
   CRITICAL: 'bg-white text-black border-2 border-black',
 };
 
-function project(lat: number, lng: number) {
-  const x = ((lng + 180) / 360) * 100;
-  const y = ((90 - lat) / 180) * 100;
-  return { x, y };
-}
+const VERDICT_TAG_CLS: Record<string, string> = {
+  BLOCK: 'bg-white text-black',
+  REVIEW: 'stripe-warning text-black',
+  ALLOW: 'bg-white/10 text-white',
+};
 
 export default function MonitoringDashboard() {
   const [events, setEvents] = useState<SecurityEvent[]>([]);
-  const [attackers, setAttackers] = useState<AttackerLocation[]>([]);
+  const [attackers, setAttackers] = useState<AttackerActivity[]>([]);
   const [metrics, setMetrics] = useState<SystemMetric[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export default function MonitoringDashboard() {
     try {
       const [ev, at, mt] = await Promise.all([
         fetchJSON<SecurityEvent[]>('/security-events'),
-        fetchJSON<AttackerLocation[]>('/attacker-locations'),
+        fetchJSON<AttackerActivity[]>('/attacker-locations'),
         fetchJSON<SystemMetric[]>('/system-metrics'),
       ]);
       setEvents(ev);
@@ -87,8 +87,7 @@ export default function MonitoringDashboard() {
     window.open(`/api/audit-export?format=${format}&limit=100`, '_blank');
   }
 
-  const totalAttacks = attackers.reduce((s, a) => s + a.attacks, 0);
-  const maxAttacks = Math.max(...attackers.map((a) => a.attacks), 1);
+  const totalEvents = attackers.reduce((s, a) => s + a.event_count, 0);
 
   return (
     <section id="monitor" className="border-b-4 border-black bg-black text-white">
@@ -100,7 +99,7 @@ export default function MonitoringDashboard() {
               LIVE OPERATIONS
             </h2>
             <p className="mt-3 font-grotesk text-sm sm:text-base max-w-xl text-white/60">
-              Recent security events and verdicts from the policy engine. Attacker geography and metrics below use seed data until real ingest sources are connected.
+              Recent security events, verdicts, and source-IP activity computed from real ingested events. The KPI tiles below still use seed data until connected to a live metrics source.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -157,44 +156,28 @@ export default function MonitoringDashboard() {
         <div className="grid grid-cols-12 gap-4">
           <div className="col-span-12 lg:col-span-7 border-2 border-white bg-black">
             <div className="border-b-2 border-white px-3 py-2 flex items-center justify-between">
-              <span className="font-mono text-[11px] font-bold flex items-center gap-2"><Globe className="w-3.5 h-3.5" /> ATTACKER GEOGRAPHY <span className="text-white/40 font-normal">(seed data)</span></span>
-              <span className="font-mono text-[10px] text-white/60 tabular-nums">{totalAttacks.toLocaleString()} sample events</span>
+              <span className="font-mono text-[11px] font-bold flex items-center gap-2"><Globe className="w-3.5 h-3.5" /> TOP SOURCE IPs</span>
+              <span className="font-mono text-[10px] text-white/60 tabular-nums">{totalEvents.toLocaleString()} events / {attackers.length} unique IPs</span>
             </div>
-            <div className="relative bg-grid-dark" style={{ aspectRatio: '2 / 1' }}>
-              <svg viewBox="0 0 100 50" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
-                <path d="M10,15 Q18,10 26,15 T40,18 L38,30 Q30,34 22,30 T12,28 Z" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.12)" strokeWidth="0.2" />
-                <path d="M45,12 Q55,8 65,12 T78,16 L75,28 Q68,32 58,30 T48,26 Z" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.12)" strokeWidth="0.2" />
-                <path d="M80,18 Q88,14 94,20 T92,32 L84,30 Z" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.12)" strokeWidth="0.2" />
-              </svg>
-              {attackers.map((a, i) => {
-                const { x, y } = project(a.lat, a.lng);
-                const size = 4 + (a.attacks / maxAttacks) * 10;
-                return (
-                  <motion.div
-                    key={a.id}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 group"
-                    style={{ left: `${x}%`, top: `${y * 2}%` }}
-                    initial={{ scale: 0, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={{ delay: i * 0.08 }}
-                  >
-                    <div className="relative">
-                      <span className="absolute inset-0 rounded-full bg-white/30 animate-ping" style={{ width: size, height: size }} />
-                      <span className="block rounded-full bg-white" style={{ width: size, height: size }} />
-                    </div>
-                    <div className="absolute left-1/2 -translate-x-1/2 top-full mt-1 hidden group-hover:block z-10 whitespace-nowrap bg-white text-black border border-black px-1.5 py-0.5 font-mono text-[9px] font-bold">
-                      {a.city}, {a.country} · {a.attacks}
-                    </div>
-                  </motion.div>
-                );
-              })}
+            <div className="font-mono text-[9px] text-white/40 px-3 py-1.5 border-b border-white/10">
+              Aggregated from real ingested events by source IP — no geo-IP lookup is performed.
             </div>
-            <div className="border-t-2 border-white p-3 grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-44 overflow-y-auto">
+            <div className="divide-y divide-white/10 max-h-96 overflow-y-auto">
+              {attackers.length === 0 && !loading && (
+                <div className="px-3 py-6 text-center font-mono text-[11px] text-white/40">No events ingested yet.</div>
+              )}
               {attackers.map((a) => (
-                <div key={a.id} className="border border-white/30 px-2 py-1.5">
-                  <div className="font-mono text-[10px] font-bold leading-tight">{a.city}, {a.country}</div>
-                  <div className="font-mono text-[9px] text-white/50 leading-tight">{a.threat_actor}</div>
-                  <div className="font-mono text-[11px] font-bold mt-0.5 tabular-nums">{a.attacks.toLocaleString()} hits</div>
+                <div key={a.ip} className="px-3 py-2.5 grid grid-cols-12 gap-2 items-center">
+                  <div className="col-span-4">
+                    <div className="font-mono text-[11px] font-bold">{a.ip}</div>
+                    {a.is_private && <div className="font-mono text-[9px] text-white/40">private range</div>}
+                  </div>
+                  <div className="col-span-2">
+                    <span className={`font-mono text-[9px] font-bold px-1.5 py-0.5 ${VERDICT_TAG_CLS[a.worst_verdict]}`}>{a.worst_verdict}</span>
+                  </div>
+                  <div className="col-span-3 font-mono text-[9px] text-white/50 truncate">{a.event_types.join(', ')}</div>
+                  <div className="col-span-2 font-mono text-[11px] font-bold text-right tabular-nums">{a.event_count} evt</div>
+                  <div className="col-span-1 font-mono text-[9px] text-white/40 text-right tabular-nums">{new Date(a.last_seen).toISOString().slice(11, 16)}</div>
                 </div>
               ))}
             </div>
