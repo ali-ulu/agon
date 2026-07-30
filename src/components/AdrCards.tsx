@@ -17,7 +17,7 @@ const REQUIREMENTS = [
   { n: 'R-04', t: 'Human review gate', d: 'Implemented — REVIEW verdicts require operator approve/reject before resolution.' },
   { n: 'R-05', t: 'Token-gated ingest', d: 'Implemented — write endpoints require a signed ingest/API token.' },
   { n: 'R-06', t: 'Dual persistence', d: 'Implemented — Supabase in production, deterministic local fallback for demos.' },
-  { n: 'R-07', t: 'Real threat intel enrichment', d: 'Roadmap — not yet implemented; IP reputation is not looked up against any external feed.' },
+  { n: 'R-07', t: 'Threat intel enrichment', d: 'Implemented — ingested source IPs are cross-referenced against the abuse.ch Feodo Tracker feed, display-only.' },
   { n: 'R-08', t: 'Multi-tenant auth', d: 'Roadmap — not yet implemented; current auth is a single shared API token.' },
 ];
 
